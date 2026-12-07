@@ -122,3 +122,25 @@ async def test_real_agy_flags_accepted_and_auth_reported(tmp_path):
 async def test_real_agy_acp_initialize():
     h = await AcpAdapter(REAL).health()
     assert h.available and "protocolVersion=1" in h.detail
+
+
+def test_plan_mode_allows_only_readonly_commands_via_session_settings(tmp_path):
+    import json as _json
+    r = req(tmp_path, "x", mode="plan")
+    argv = build_argv("agy", r, sandbox=True, edit_mode="accept-edits", skip_permissions=False)
+    cfg = _json.loads(argv[argv.index("--settings") + 1])
+    allow = cfg["permissions"]["allow"]
+    assert "command(ls)" in allow and not any(w in a for a in allow for w in ("rm", "touch", "sh", "curl", "git push"))
+    r.mode = "edit"
+    assert "--settings" not in build_argv("agy", r, sandbox=True, edit_mode="accept-edits", skip_permissions=False)
+
+
+def test_plan_artifact_reads_only_valid_conversation_ids(tmp_path):
+    from antigravity_gateway.adapters.cli import plan_artifact
+    cid = "11111111-2222-3333-4444-555555555555"
+    d = tmp_path / ".gemini" / "antigravity-cli" / "brain" / cid
+    d.mkdir(parents=True)
+    (d / "implementation_plan.md").write_text("PLAN")
+    assert plan_artifact(cid, str(tmp_path)) == "PLAN"
+    assert plan_artifact("../../etc/passwd", str(tmp_path)) is None
+    assert plan_artifact(None, str(tmp_path)) is None

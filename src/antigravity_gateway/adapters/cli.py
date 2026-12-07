@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
+from pathlib import Path
 from typing import Any
 
 from ..security.redact import sanitize
@@ -29,6 +31,26 @@ STATUS_MAP = {
 AUTH_MARKERS = ("authentication required", "please visit the url to log in", "authentication failed")
 
 
+# Read-only shell commands allowed in plan/review runs. Headless agy cannot prompt, so without these allow-rules
+# its first `ls`/`cat` is auto-denied and the run ends with an EMPTY response (observed with agy 1.5.25).
+# Passed with --settings, which agy documents as "for this session only, never saved". Plan mode itself
+# still blocks anything that modifies the workspace (verified: `ls && touch x` / `touch y` were not run).
+READ_ONLY_ALLOW = ["command(ls)", "command(cat)", "command(git status)", "command(git log)", "command(git diff)"]
+_UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+
+def plan_artifact(conversation_id: str | None, home: str | None, limit: int = 100_000) -> str | None:
+    """In plan mode agy writes its plan to <home>/.gemini/antigravity-cli/brain/<conversation>/implementation_plan.md
+    and only links it in the response. Read that one file (conversation id is validated) so callers get the plan."""
+    if not conversation_id or not home or not _UUID.match(conversation_id):
+        return None
+    f = Path(home) / ".gemini" / "antigravity-cli" / "brain" / conversation_id / "implementation_plan.md"
+    try:
+        return f.read_text(errors="replace")[:limit] if f.is_file() else None
+    except OSError:
+        return None
+
+
 def build_argv(agy: str, req: RunRequest, *, sandbox: bool, edit_mode: str, skip_permissions: bool) -> list[str]:
     # Do NOT pass --disable-slash-commands: in agy 1.5.25 it makes `--mode plan` a no-op
     # ("warning: --mode plan has no effect while slash command expansion is disabled").
@@ -39,6 +61,8 @@ def build_argv(agy: str, req: RunRequest, *, sandbox: bool, edit_mode: str, skip
     argv = [agy, "-p", prompt, "--output-format", "stream-json",
             "--print-timeout", f"{int(req.timeout_s)}s"]
     argv += ["--mode", "plan" if req.mode in ("plan", "review") else edit_mode]
+    if req.mode in ("plan", "review"):
+        argv += ["--settings", json.dumps({"permissions": {"allow": READ_ONLY_ALLOW}})]
     if sandbox:
         argv.append("--sandbox")
     if req.model:
@@ -183,6 +207,11 @@ class CliAdapter(Adapter):
         usage["num_turns"] = res.get("num_turns", 0)
         response = sanitize(res.get("response") or "".join(state["text"]), self.max_output_chars)
         conv = res.get("conversation_id") or state["conv"]
+        if req.mode in ("plan", "review"):
+            art = plan_artifact(conv, req.env.get("HOME"))
+            if art:
+                response = sanitize((response + "\n\n--- implementation_plan.md (written by agy in plan mode) ---\n" + art).strip(),
+                                    self.max_output_chars)
         if outcome == "cancelled":
             return RunResult("cancelled", response, conversation_id=conv, usage=usage, error="cancelled")
         if outcome == "timeout" or res.get("finished_reason") == "print_timeout":

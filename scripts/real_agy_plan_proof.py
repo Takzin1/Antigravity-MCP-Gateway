@@ -61,7 +61,8 @@ async def main(adapter: str) -> int:
         tree = subprocess.run(["git", "ls-tree", "--name-only", t.git_branch], cwd=repo, capture_output=True, text=True).stdout.split()
         wrote = "hello.txt" in tree
         warn = [l.message for l in logs if "has no effect" in l.message]
-        print(f"{ttype.value}: status={t.execution_status.value} duration={t.resource_usage.duration_seconds}s "
+        resp = (await svc.result(p, t.task_id, 1)).response or ""
+        print(f"{ttype.value}: response_chars={len(resp)} status={t.execution_status.value} duration={t.resource_usage.duration_seconds}s "
               f"hello.txt_in_task_branch={wrote} expected={should_write} mode_warning={bool(warn)}")
         for l in logs:
             print(f"   [{l.kind}] {l.message[:200]}")
