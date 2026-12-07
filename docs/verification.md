@@ -186,5 +186,13 @@ $ uv venv -p 3.13 /tmp/agmcp-py313 && VIRTUAL_ENV=/tmp/agmcp-py313 uv pip instal
 - `agy` 1.5.25 signed in with Google OAuth on the build machine (interactive `agy`, PKCE code pasted back). Data sharing opt-in left OFF.
 - `agy -p "Reply with exactly: OK" --output-format json` returned `status=SUCCESS`, response `OK`, ~1.9s.
 - `python scripts/real_agy_probe.py cli`: task `succeeded` in ~7.9s. The gateway created an isolated git worktree, started agy in sandbox mode, agy read `README.md` via its `read_file` tool, and the gateway recorded the run and final head.
-- Caveat found: agy prints `--mode plan has no effect while slash command expansion is disabled.` So plan mode is NOT actually enforced by agy in this setup; treat `type=plan` as read-mostly by prompt only until fixed.
+- Caveat found (now fixed, see next section): agy printed `--mode plan has no effect while slash command expansion is disabled.` because the adapter passed `--disable-slash-commands`.
+
+## Plan mode enforcement (2026-12-07, JST)
+
+- Cause: in agy 1.5.25, `--disable-slash-commands` turns `--mode plan` into a no-op. Fix: the CLI adapter no longer passes `--disable-slash-commands`. To keep slash commands from being injected, the adapter guarantees the prompt never starts with `/` (it prepends a header line otherwise; the gateway's own prompt wrapper already starts with `[Antigravity MCP Gateway task ...]`).
+- Direct agy runs (temp git repo): `--mode plan` printed no warning; asked to create a file it did not create it (it wrote an `implementation_plan.md` under agy's own `~/.gemini/antigravity-cli/brain/` directory and asked for approval). `--mode accept-edits` created the file.
+- Through the gateway: `python scripts/real_agy_plan_proof.py cli` disables the gateway's post-run reset for read-only tasks, so agy's own behaviour is visible. Result: `plan` task succeeded in ~6s, `hello.txt` NOT in the task branch, no mode warning; `implement` task succeeded in ~11s via `write_file`, `hello.txt` committed on the task branch. RESULT: PASS.
+- Side effect to know about: in plan mode (headless, sandbox on) agy's `run_command` tool is auto-denied ("command permission that headless mode cannot prompt for"), so plan/review tasks can read files with `read_file` but cannot run shell commands. This is a safe default; it is not changed.
+- Still unverified: whether a `/command` appearing in the middle of a prompt can be expanded (the test run was inconclusive because agy tried and was denied a shell command). The gateway still treats task text as data inside `<task_request>` tags; the post-run `git checkout/clean` reset on read-only tasks remains as a second layer.
 - Still unverified: ACP adapter, SDK adapter, the five client connections, OAuth, GitHub Issues bridge.

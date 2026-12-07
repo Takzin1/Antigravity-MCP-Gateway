@@ -25,13 +25,21 @@ def test_build_argv_documented_flags(tmp_path):
     r.model, r.conversation_id = "gemini-x", "conv-1"
     argv = build_argv("agy", r, sandbox=True, edit_mode="accept-edits", skip_permissions=False)
     assert argv[:3] == ["agy", "-p", "do it"]
-    for flag in ("--output-format", "--print-timeout", "--disable-slash-commands", "--sandbox", "--model", "--conversation"):
+    for flag in ("--output-format", "--print-timeout", "--sandbox", "--model", "--conversation"):
         assert flag in argv
     assert argv[argv.index("--mode") + 1] == "plan"
     assert "--dangerously-skip-permissions" not in argv
+    # --disable-slash-commands would turn --mode plan into a no-op in agy 1.5.25
+    assert "--disable-slash-commands" not in argv
     r.mode = "edit"
     a2 = build_argv("agy", r, sandbox=False, edit_mode="accept-edits", skip_permissions=False)
     assert a2[a2.index("--mode") + 1] == "accept-edits" and "--sandbox" not in a2
+
+
+def test_build_argv_never_starts_prompt_with_slash(tmp_path):
+    for prompt in ("/plan do x", "  /compact", "/help"):
+        argv = build_argv("agy", req(tmp_path, prompt), sandbox=True, edit_mode="accept-edits", skip_permissions=False)
+        assert not argv[2].lstrip().startswith("/") and prompt in argv[2]
 
 
 async def test_cli_adapter_parses_stream_json(tmp_path):

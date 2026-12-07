@@ -30,8 +30,14 @@ AUTH_MARKERS = ("authentication required", "please visit the url to log in", "au
 
 
 def build_argv(agy: str, req: RunRequest, *, sandbox: bool, edit_mode: str, skip_permissions: bool) -> list[str]:
-    argv = [agy, "-p", req.prompt, "--output-format", "stream-json",
-            "--print-timeout", f"{int(req.timeout_s)}s", "--disable-slash-commands"]
+    # Do NOT pass --disable-slash-commands: in agy 1.5.25 it makes `--mode plan` a no-op
+    # ("warning: --mode plan has no effect while slash command expansion is disabled").
+    # Slash-command injection is avoided instead by never letting the prompt start with "/".
+    prompt = req.prompt
+    if prompt.lstrip().startswith("/"):
+        prompt = "[Antigravity MCP Gateway task]\n" + prompt
+    argv = [agy, "-p", prompt, "--output-format", "stream-json",
+            "--print-timeout", f"{int(req.timeout_s)}s"]
     argv += ["--mode", "plan" if req.mode in ("plan", "review") else edit_mode]
     if sandbox:
         argv.append("--sandbox")
