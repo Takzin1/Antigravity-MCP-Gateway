@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "antigravity-mcp-gateway"
+version = "0.1.0"
+description = "MCP + REST gateway that lets multiple AI agents submit, manage and verify development tasks executed by Google Antigravity through its official CLI / ACP / SDK interfaces."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "mcp==2.3.0",
+  "fastapi>=0.165,<0.166",
+  "uvicorn>=0.55,<0.56",
+  "pydantic>=2.14,<3",
+]
+
+[project.optional-dependencies]
+sdk = ["google-antigravity==0.1.24"]
+dev = ["pytest>=9.2,<10", "pytest-asyncio>=1.5,<2", "httpx>=0.29,<0.30"]
+
+[project.scripts]
+agmcp = "antigravity_gateway.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/antigravity_gateway"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
