@@ -180,3 +180,11 @@ $ uv venv -p 3.13 /tmp/agmcp-py313 && VIRTUAL_ENV=/tmp/agmcp-py313 uv pip instal
 2. `cp examples/gateway.example.toml gateway.toml`, point `projects[].path` at real repos, add token hashes.
 3. `python scripts/real_agy_probe.py cli` (self-contained: temp repo + plan task) should then report `status=succeeded`;
    after that run `agmcp serve --config gateway.toml` and connect the clients (docs/clients).
+
+## Real end-to-end run (2026-12-07, JST)
+
+- `agy` 1.5.25 signed in with Google OAuth on the build machine (interactive `agy`, PKCE code pasted back). Data sharing opt-in left OFF.
+- `agy -p "Reply with exactly: OK" --output-format json` returned `status=SUCCESS`, response `OK`, ~1.9s.
+- `python scripts/real_agy_probe.py cli`: task `succeeded` in ~7.9s. The gateway created an isolated git worktree, started agy in sandbox mode, agy read `README.md` via its `read_file` tool, and the gateway recorded the run and final head.
+- Caveat found: agy prints `--mode plan has no effect while slash command expansion is disabled.` So plan mode is NOT actually enforced by agy in this setup; treat `type=plan` as read-mostly by prompt only until fixed.
+- Still unverified: ACP adapter, SDK adapter, the five client connections, OAuth, GitHub Issues bridge.
