@@ -180,3 +180,27 @@ async def test_mcp_streamable_http_live(live_server):
         r = await http.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
                             headers={"Accept": "application/json, text/event-stream"})
         assert r.status_code == 401
+
+
+async def test_mcp_stdio_transport(cfg, tmp_path):
+    """`agmcp stdio` with AGMCP_TOKEN in the server environment."""
+    import os
+    import sys
+    from pathlib import Path
+
+    from mcp import StdioServerParameters
+
+    lines = [f'[server]\ndata_dir = "{cfg.server.data_dir}"\n[runtime]\nadapter = "fake"\n']
+    for p in cfg.projects:
+        lines.append(f'[[projects]]\nid = "{p.id}"\npath = "{p.path}"\n')
+    for a in cfg.agents:
+        lines.append(f'[[agents]]\nid = "{a.id}"\nkind = "{a.kind}"\ntoken_sha256 = "{a.token_sha256}"\n'
+                     f'projects = {json.dumps(a.projects)}\nscopes = {json.dumps(a.scopes)}\n')
+    (tmp_path / "g.toml").write_text("\n".join(lines))
+    params = StdioServerParameters(command=str(Path(sys.executable).parent / "agmcp"),
+                                   args=["stdio", "--config", str(tmp_path / "g.toml")],
+                                   env={"AGMCP_TOKEN": TOKENS["claude-code"], "PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp")})
+    async with Client(params) as c:
+        assert {t.name for t in (await c.list_tools()).tools} == TOOLS
+        h = (await c.call_tool("antigravity_health", {})).structured_content
+        assert h["agent_id"] == "claude-code"

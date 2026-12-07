@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Configure git identity for test repos
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+      - name: Tests
+        run: python -m pytest -q
+      - name: OpenAPI spec is up to date
+        run: |
+          agmcp export-openapi --out /tmp/openapi.json
+          diff -u docs/openapi.json /tmp/openapi.json
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (without Antigravity CLI)
+        run: docker build --build-arg INSTALL_AGY=0 -t antigravity-mcp-gateway:ci .
+      - name: Smoke test container
+        run: |
+          docker run -d --name gw -p 127.0.0.1:8765:8765 -e AGMCP_ADAPTER=fake -e AGMCP_CONFIG= antigravity-mcp-gateway:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8765/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/v1/health)" = "401"
+          docker logs gw

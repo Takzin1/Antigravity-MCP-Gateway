@@ -1,0 +1,26 @@
+# Local deployment. Bind only to localhost; put a TLS reverse proxy in front for remote clients.
+services:
+  gateway:
+    build:
+      context: .
+      args:
+        INSTALL_AGY: "1"
+    image: antigravity-mcp-gateway:0.1.0
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      AGMCP_CONFIG: /config/gateway.toml
+      AGMCP_ALLOWED_HOSTS: "localhost:*,127.0.0.1:*"
+    volumes:
+      - ./gateway.toml:/config/gateway.toml:ro   # copy examples/gateway.example.toml and edit
+      - gateway-data:/data                       # SQLite DB, audit log, worktrees
+      - ./repos:/repos                           # project repositories listed in gateway.toml
+      - agy-home:/home/app                       # Antigravity CLI install + its own cached sign-in
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+volumes:
+  gateway-data:
+  agy-home:

@@ -1,0 +1,76 @@
+# Antigravity MCP Gateway configuration example.
+# Generate tokens with `agmcp new-token`; put ONLY token_sha256 here.
+
+[server]
+host = "127.0.0.1"
+port = 8765
+data_dir = "./data"
+allowed_hosts = ["127.0.0.1:*", "localhost:*"]
+
+[runtime]
+adapter = "cli"                 # cli (agy -p headless) | acp (agy acp) | sdk (google-antigravity) | fake (tests)
+agy_path = "agy"
+default_timeout_s = 1800
+max_parallel_tasks = 2
+sandbox = true                  # passes --sandbox to agy
+edit_mode = "accept-edits"      # agy --mode for write tasks; plan/review tasks always use "plan"
+allow_dangerously_skip_permissions = false
+
+[limits]
+max_call_depth = 2
+max_prompt_chars = 20000
+max_output_chars = 100000
+test_timeout_s = 900
+
+[approval]
+require_for_task_types = ["deploy"]
+require_on_destructive_keywords = true
+require_on_injection_suspect = true
+
+[[projects]]
+id = "demo"
+path = "/repos/demo"
+base_branch = "main"
+description = "Example project"
+allow_deploy = false
+[projects.test_commands]
+unit = ["python", "-m", "pytest", "-q"]
+
+[[agents]]
+id = "claude-code"
+kind = "agent"
+token_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"  # replace
+projects = ["demo"]
+rate_limit_per_minute = 30
+max_tasks_per_day = 50
+max_concurrent_tasks = 2
+max_tokens_per_day = 5000000
+max_task_timeout_s = 3600
+
+[[agents]]
+id = "codex"
+token_sha256 = "1111111111111111111111111111111111111111111111111111111111111111"  # replace
+projects = ["demo"]
+
+[[agents]]
+id = "grokbot"
+token_sha256 = "2222222222222222222222222222222222222222222222222222222222222222"  # replace
+projects = ["demo"]
+
+[[agents]]
+id = "chatgpt"
+token_sha256 = "3333333333333333333333333333333333333333333333333333333333333333"  # replace
+projects = ["demo"]
+scopes = ["health:read", "projects:read", "tasks:plan", "tasks:read", "tasks:diff"]   # read/plan only example
+
+[[agents]]
+id = "muse"
+token_sha256 = "4444444444444444444444444444444444444444444444444444444444444444"  # replace
+projects = ["demo"]
+
+[[agents]]
+id = "operator"
+kind = "human"                  # only humans may hold approvals:decide
+token_sha256 = "5555555555555555555555555555555555555555555555555555555555555555"  # replace
+projects = ["*"]
+scopes = ["health:read", "projects:read", "tasks:read", "tasks:read_all", "tasks:cancel", "approvals:decide", "audit:read"]
